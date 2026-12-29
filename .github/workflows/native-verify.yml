@@ -1,0 +1,67 @@
+name: Native prototype verification
+on:
+  push:
+    branches: [native-build-ci]
+    paths: ['.github/workflows/native-verify.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+          - os: ubuntu-latest
+            platform: android
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      FLUTTER_SUPPRESS_ANALYTICS: 'true'
+      CI: 'true'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare pinned Flutter SDK and clean project
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git clone --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git "$env:RUNNER_TEMP/flutter"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $sdk = git -C "$env:RUNNER_TEMP/flutter" rev-parse HEAD
+          if ($sdk -ne 'fd84ba6db81a704a5cc59ea539c3ecc244c930b3') { throw 'SDK pin mismatch' }
+          "$env:RUNNER_TEMP/flutter/bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          Expand-Archive flutter-prototype.zip -DestinationPath "$env:RUNNER_TEMP/source"
+      - name: Scaffold platform and restore original source
+        run: |
+          $ErrorActionPreference = 'Stop'
+          flutter --disable-analytics
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          flutter create --no-pub --platforms=${{ matrix.platform }} --project-name bachpan_cassette_player --org com.bachpancassette "$env:RUNNER_TEMP/project"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $project="$env:RUNNER_TEMP/project"
+          Copy-Item -Recurse -Force "$env:RUNNER_TEMP/source/lib/*" "$project/lib"
+          New-Item -ItemType Directory -Force "$project/assets" | Out-Null
+          Copy-Item -Recurse -Force "$env:RUNNER_TEMP/source/assets/*" "$project/assets"
+          Copy-Item -Recurse -Force "$env:RUNNER_TEMP/source/test/*" "$project/test"
+          Copy-Item -Force "$env:RUNNER_TEMP/source/pubspec.yaml" "$project/pubspec.yaml"
+      - name: Resolve dependencies, analyze and test
+        working-directory: ${{ runner.temp }}/project
+        run: |
+          flutter pub get
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          flutter analyze
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          flutter test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          flutter pub deps --style=compact
+      - name: Compile only, no published artifact
+        working-directory: ${{ runner.temp }}/project
+        run: |
+          if ('${{ matrix.platform }}' -eq 'android') { flutter build apk --debug } else { flutter build windows --release }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
