@@ -1,6 +1,4 @@
-# Bachpan Cassette Player
-
-![Bachpan Cassette Player logo](logo.png)
+# Bachpan Cassette Player<img src="logo.png" width="140" alt="Bachpan Cassette Player logo">
 
 A free, offline-first media player project by Bhopendra Singh Gautam (@bsgautam), inspired by cassette nostalgia.
 
