@@ -1,3 +1,4 @@
+# Corrective verification after native analyzer findings were fixed.
 name: Native prototype verification
 on:
   push:
