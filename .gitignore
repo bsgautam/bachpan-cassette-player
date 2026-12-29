@@ -1,0 +1,10 @@
+.dart_tool/
+build/
+.toolchain/
+.env
+.env.*
+*.keystore
+key.properties
+*.apk
+*.exe
+*.pck
